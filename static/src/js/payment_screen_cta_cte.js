@@ -14,6 +14,45 @@ import { PaymentScreen } from "@point_of_sale/app/screens/payment_screen/payment
 import { patch } from "@web/core/utils/patch";
 import { AlertDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
 import { _t } from "@web/core/l10n/translation";
+import { onMounted } from "@odoo/owl";
+
+const CAMPOS_CREDITO = ["use_partner_credit_limit", "credit_limit", "credit"];
+
+/** Trae del servidor la autorización, el límite y la deuda ACTUALES del cliente.
+ *  La caja guarda los clientes en el navegador y, al recargar, el servidor sólo
+ *  refresca los de la carga inicial: un cliente buscado antes de que lo autoricen
+ *  queda con la copia vieja (caso BUISOLS, 30/11). Actualiza también el registro de
+ *  la caja para que el botón y el "Disponible" se vean bien. Sin conexión o ante
+ *  cualquier error, devuelve el cliente tal como está en la caja. */
+async function clienteConCreditoActual(pos, partner) {
+    if (!partner || typeof partner.id !== "number") {
+        return partner;
+    }
+    let res;
+    try {
+        // data.read con campos acotados actualiza el registro de la caja y su copia
+        // en el navegador (IndexedDB), así la próxima recarga ya arranca bien.
+        res = await pos.data.read("res.partner", [partner.id], CAMPOS_CREDITO);
+    } catch {
+        return partner;
+    }
+    const fila = Array.isArray(res) ? res.find((r) => r && r.id === partner.id) : null;
+    if (!fila) {
+        return partner;
+    }
+    const vals = {};
+    for (const f of CAMPOS_CREDITO) {
+        vals[f] = fila[f];
+    }
+    if (typeof partner.update === "function") {
+        try {
+            partner.update(vals, { omitUnknownField: true });
+        } catch {
+            // si no se puede actualizar el registro, igual se decide con lo leído
+        }
+    }
+    return { name: partner.name, id: partner.id, ...vals };
+}
 
 /** O19 renombró la API del order a camelCase (getPartner, getTotalWithTax);
  *  resolver con fallback para tolerar ambas variantes. */
@@ -44,13 +83,24 @@ function esCtaCte(paymentMethod) {
 }
 
 patch(PaymentScreen.prototype, {
+    setup() {
+        super.setup(...arguments);
+        onMounted(() => {
+            const partner = partnerDe(this.currentOrder);
+            if (partner) {
+                clienteConCreditoActual(this.pos, partner);
+            }
+        });
+    },
+
     async addNewPaymentLine(paymentMethod) {
         // El cheque (yaguven_pos_cheque) y la retención (yaguven_pos_cheque_settle) también
         // son pay_later en Odoo 20, pero NO son cuenta corriente: no se ocultan ni se
         // bloquean por el crédito.
         if (esCtaCte(paymentMethod)) {
             const order = this.currentOrder;
-            const motivo = this._ctaCteBloqueada(partnerDe(order));
+            const partner = await clienteConCreditoActual(this.pos, partnerDe(order));
+            const motivo = this._ctaCteBloqueada(partner);
             if (motivo) {
                 this.dialog.add(AlertDialog, {
                     title: _t("Cuenta corriente no autorizada"),
