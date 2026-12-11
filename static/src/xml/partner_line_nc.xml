@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- «Liquidar facturas» también con saldo A FAVOR del cliente (lup-114).
+         Nativo (pos_settle_due): la opción sólo aparece si el cliente debe (totalDue > 0).
+         Una NC hecha desde Facturación sobre una factura ya pagada (p. ej. migrada de la v17)
+         deja al cliente con saldo a favor y la caja no tenía cómo devolverle el efectivo.
+         La lista que abre ya incluye las out_refund pendientes; el pago sale en negativo
+         (salida de efectivo de la sesión) y se imputa contra la NC. -->
+    <t t-inherit="pos_settle_due.CustomDropdownItems" t-inherit-mode="extension">
+        <xpath expr="//t[@t-if='this.totalDue gt 0']" position="attributes">
+            <attribute name="t-if">this.totalDue != 0</attribute>
+        </xpath>
+    </t>
+
+</templates>
