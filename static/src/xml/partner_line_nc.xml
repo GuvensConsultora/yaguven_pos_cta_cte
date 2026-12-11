@@ -7,7 +7,7 @@
          deja al cliente con saldo a favor y la caja no tenía cómo devolverle el efectivo.
          La lista que abre ya incluye las out_refund pendientes; el pago sale en negativo
          (salida de efectivo de la sesión) y se imputa contra la NC. -->
-    <t t-inherit="pos_settle_due.CustomDropdownItems" t-inherit-mode="extension">
+    <t t-inherit="CustomDropdownItems" t-inherit-mode="extension">
         <xpath expr="//t[@t-if='this.totalDue gt 0']" position="attributes">
             <attribute name="t-if">this.totalDue != 0</attribute>
         </xpath>
